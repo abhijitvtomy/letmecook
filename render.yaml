@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: letmecook-java-backend
+    runtime: docker
+    rootDir: backend
+    region: oregon
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false

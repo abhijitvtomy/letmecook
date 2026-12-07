@@ -2,15 +2,23 @@
 .env
 .env.local
 
-# Python
-backend/venv/
-__pycache__/
-*.pyc
-*.pyo
-*.pyd
+# Java & Maven
+backend/target/
+backend/tools/
+*.jar
+*.class
+*.log
 
 # Node / Vite
 node_modules/
+frontend/dist/
 
-# SQLite Database (or keep committed if you want seed data online)
-*.log
+# IDE / OS
+.idea/
+.vscode/
+.settings/
+.classpath
+.project
+*.iml
+.DS_Store
+Thumbs.db
