@@ -15,6 +15,15 @@ public class HealthController {
         this.geminiConfig = geminiConfig;
     }
 
+    @GetMapping("/")
+    public Map<String, String> root() {
+        return Map.of(
+                "name", "LetMeCook Java API",
+                "version", "1.0.0",
+                "status", "healthy"
+        );
+    }
+
     @GetMapping("/health")
     public Map<String, String> health() {
         return Map.of("status", "healthy");
