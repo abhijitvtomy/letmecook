@@ -113,7 +113,16 @@ public class GeminiService {
                     if (cand.isArray() && !cand.isEmpty()) {
                         JsonNode parts = cand.get(0).path("content").path("parts");
                         if (parts.isArray() && !parts.isEmpty()) {
-                            return parts.get(0).path("text").asText();
+                            StringBuilder sb = new StringBuilder();
+                            for (JsonNode part : parts) {
+                                if (!part.path("thought").asBoolean(false) && part.has("text")) {
+                                    sb.append(part.path("text").asText(""));
+                                }
+                            }
+                            String fullText = sb.toString().trim();
+                            if (!fullText.isEmpty()) {
+                                return fullText;
+                            }
                         }
                     }
                 } else {

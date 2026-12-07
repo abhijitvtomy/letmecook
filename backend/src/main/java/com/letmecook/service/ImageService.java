@@ -149,13 +149,22 @@ public class ImageService {
             return imageCache.get(searchKey);
         }
 
-        // 1. Curated food list
-        for (Map.Entry<String, String> entry : COMMON_FOOD_IMAGES.entrySet()) {
-            if (!entry.getKey().equals("default") && searchKey.contains(entry.getKey())) {
-                String title = capitalizeWords(entry.getKey());
-                ImageResult res = new ImageResult(title, entry.getValue());
-                imageCache.put(searchKey, res);
-                return res;
+        // 1. Curated food list (longest/most specific match first; prefer dish names over generic meat/egg)
+        List<Map.Entry<String, String>> sortedEntries = new ArrayList<>(COMMON_FOOD_IMAGES.entrySet());
+        sortedEntries.sort((a, b) -> Integer.compare(b.getKey().length(), a.getKey().length()));
+        Set<String> genericProteins = Set.of("chicken", "beef", "pork", "fish", "egg", "toast", "curry");
+        for (int pass = 0; pass < 2; pass++) {
+            for (Map.Entry<String, String> entry : sortedEntries) {
+                String key = entry.getKey();
+                if (key.equals("default")) continue;
+                boolean isGeneric = genericProteins.contains(key);
+                if ((pass == 0 && isGeneric) || (pass == 1 && !isGeneric)) continue;
+                if (searchKey.contains(key)) {
+                    String title = capitalizeWords(key);
+                    ImageResult res = new ImageResult(title, entry.getValue());
+                    imageCache.put(searchKey, res);
+                    return res;
+                }
             }
         }
 
