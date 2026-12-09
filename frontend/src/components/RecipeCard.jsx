@@ -10,9 +10,9 @@ export default function RecipeCard({ recipe, onStartCooking }) {
   };
 
   const recipeName = recipe.name || recipe.title || "Curated Recipe";
-  const prepTime = recipe.prep_time_minutes ? `${recipe.prep_time_minutes}m` : (recipe.prep_time || '?');
-  const cookTime = recipe.cook_time_minutes ? `${recipe.cook_time_minutes}m` : (recipe.cook_time || '?');
-  const totalTime = recipe.total_time_minutes ? `${recipe.total_time_minutes}m` : (recipe.total_time || '?');
+  const prepTime = recipe.prep_time_minutes > 0 ? `${recipe.prep_time_minutes}m` : (recipe.prep_time || null);
+  const cookTime = recipe.cook_time_minutes > 0 ? `${recipe.cook_time_minutes}m` : (recipe.cook_time || null);
+  const totalTime = recipe.total_time_minutes > 0 ? `${recipe.total_time_minutes}m` : (recipe.total_time || null);
 
   return (
     <div className="bg-neutral-800 border border-neutral-700 rounded-2xl overflow-hidden shadow-xl w-full max-w-2xl text-left">
@@ -47,26 +47,27 @@ export default function RecipeCard({ recipe, onStartCooking }) {
         </div>
         
         <div className="flex flex-wrap gap-4 text-sm text-neutral-400 mt-4">
-          <div className="flex items-center gap-1"><Clock size={16} /> Prep: {prepTime}</div>
-          <div className="flex items-center gap-1"><Flame size={16} /> Cook: {cookTime}</div>
-          <div className="flex items-center gap-1 text-orange-400 font-medium"><Clock size={16} /> Total: {totalTime}</div>
-          <div className="flex items-center gap-1"><Users size={16} /> Serves: {recipe.servings || '?'}</div>
+          {prepTime && <div className="flex items-center gap-1"><Clock size={16} /> Prep: {prepTime}</div>}
+          {cookTime && <div className="flex items-center gap-1"><Flame size={16} /> Cook: {cookTime}</div>}
+          {totalTime && <div className="flex items-center gap-1 text-orange-400 font-medium"><Clock size={16} /> Total: {totalTime}</div>}
+          {recipe.servings > 0 && <div className="flex items-center gap-1"><Users size={16} /> Serves: {recipe.servings}</div>}
           <div className="flex items-center gap-1"><ChefHat size={16} /> {recipe.difficulty || 'Medium'}</div>
         </div>
       </div>
 
+      {recipe.ingredients && recipe.ingredients.length > 0 && (
       <div className="p-6 border-b border-neutral-700">
         <button 
           onClick={() => setIngredientsExpanded(!ingredientsExpanded)}
           className="flex items-center justify-between w-full text-lg font-bold text-neutral-200 hover:text-white"
         >
-          <span>Ingredients ({recipe.ingredients?.length || 0})</span>
+          <span>Ingredients ({recipe.ingredients.length})</span>
           {ingredientsExpanded ? <ChevronUp size={20} /> : <ChevronDown size={20} />}
         </button>
         
         {ingredientsExpanded && (
           <ul className="mt-4 space-y-2">
-            {recipe.ingredients?.map((ing, idx) => (
+            {recipe.ingredients.map((ing, idx) => (
               <li key={idx} className="flex items-start gap-3 text-neutral-300">
                 <input 
                   type="checkbox" 
@@ -75,18 +76,25 @@ export default function RecipeCard({ recipe, onStartCooking }) {
                   className="mt-1 w-4 h-4 rounded border-neutral-600 text-orange-500 focus:ring-orange-500 bg-neutral-700 cursor-pointer"
                 />
                 <span className={checkedIngredients[idx] ? 'line-through text-neutral-500' : ''}>
-                  <strong>{ing.quantity ?? ing.amount} {ing.unit}</strong> {ing.name ?? ing.item} {ing.prep_note || ing.notes ? `(${ing.prep_note || ing.notes})` : ''}
+                  {(ing.quantity ?? ing.amount) != null && (
+                    <strong>{ing.quantity ?? ing.amount}{ing.unit ? ` ${ing.unit}` : ''} </strong>
+                  )}
+                  {ing.name ?? ing.item} {ing.prep_note || ing.notes ? `(${ing.prep_note || ing.notes})` : ''}
                 </span>
               </li>
             ))}
           </ul>
         )}
       </div>
+      )}
 
       <div className="p-6">
         <h4 className="text-lg font-bold text-neutral-200 mb-4">Steps</h4>
         <div className="space-y-6">
-          {recipe.steps?.map((step, idx) => (
+          {recipe.steps?.map((step, idx) => {
+            const stepDuration = step.duration || (step.duration_minutes ? `${step.duration_minutes}m` : null);
+            const stepTemp = step.temperature || step.heat_level || null;
+            return (
             <div key={idx} className="flex gap-4">
               <div className="flex-shrink-0 w-8 h-8 rounded-full bg-neutral-700 text-orange-400 flex items-center justify-center font-bold">
                 {step.step_number || idx + 1}
@@ -99,16 +107,16 @@ export default function RecipeCard({ recipe, onStartCooking }) {
                 )}
                 <p className="text-neutral-200">{step.instruction}</p>
                 
-                {(step.duration || step.temperature || step.visual_cue) && (
+                {(stepDuration || stepTemp || step.visual_cue) && (
                   <div className="flex flex-wrap gap-2 mt-2">
-                    {step.duration && (
+                    {stepDuration && (
                       <span className="inline-flex items-center gap-1 text-xs bg-neutral-700 px-2 py-1 rounded text-neutral-300">
-                        <Clock size={12} /> {step.duration}
+                        <Clock size={12} /> {stepDuration}
                       </span>
                     )}
-                    {step.temperature && (
+                    {stepTemp && (
                       <span className="inline-flex items-center gap-1 text-xs bg-red-900/30 text-red-400 px-2 py-1 rounded">
-                        <Flame size={12} /> {step.temperature}
+                        <Flame size={12} /> {stepTemp}
                       </span>
                     )}
                     {step.visual_cue && (
@@ -120,7 +128,8 @@ export default function RecipeCard({ recipe, onStartCooking }) {
                 )}
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 
@@ -138,6 +147,7 @@ export default function RecipeCard({ recipe, onStartCooking }) {
         </div>
       )}
 
+      {recipe.steps && recipe.steps.length > 0 && (
       <div className="p-6 pt-0">
         <button 
           onClick={() => onStartCooking(recipe)}
@@ -147,6 +157,7 @@ export default function RecipeCard({ recipe, onStartCooking }) {
           Cook With Me
         </button>
       </div>
+      )}
     </div>
   );
 }

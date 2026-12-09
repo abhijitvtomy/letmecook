@@ -8,11 +8,14 @@ export default function StepByStep({ recipe, onClose }) {
   if (!step) return null;
 
   const progress = ((currentStep + 1) / totalSteps) * 100;
+  const recipeTitle = recipe.name || recipe.title || 'Cook With Me';
+  const stepDuration = step.duration || (step.duration_minutes ? `${step.duration_minutes} mins` : null);
+  const stepTemperature = step.temperature || step.heat_level || null;
 
   return (
     <div className="absolute inset-0 bg-neutral-900 z-50 flex flex-col animate-fade-in">
       <div className="flex items-center justify-between p-4 border-b border-neutral-800 bg-neutral-900">
-        <h2 className="font-serif text-xl font-bold text-white truncate pr-4">{recipe.title}</h2>
+        <h2 className="font-serif text-xl font-bold text-white truncate pr-4">{recipeTitle}</h2>
         <button 
           onClick={onClose}
           className="p-2 text-neutral-400 hover:text-white hover:bg-neutral-800 rounded-full transition-colors"
@@ -46,16 +49,16 @@ export default function StepByStep({ recipe, onClose }) {
           </p>
 
           <div className="flex flex-wrap justify-center gap-4 mb-12">
-            {step.duration && (
+            {stepDuration && (
               <div className="flex items-center gap-2 bg-neutral-800 px-4 py-3 rounded-xl border border-neutral-700 text-neutral-200">
                 <Clock className="text-orange-400" />
-                <span className="text-lg font-medium">{step.duration}</span>
+                <span className="text-lg font-medium">{stepDuration}</span>
               </div>
             )}
-            {step.temperature && (
+            {stepTemperature && (
               <div className="flex items-center gap-2 bg-neutral-800 px-4 py-3 rounded-xl border border-neutral-700 text-neutral-200">
                 <Flame className="text-red-400" />
-                <span className="text-lg font-medium">{step.temperature}</span>
+                <span className="text-lg font-medium">{stepTemperature}</span>
               </div>
             )}
             {step.visual_cue && (
@@ -65,6 +68,11 @@ export default function StepByStep({ recipe, onClose }) {
               </div>
             )}
           </div>
+          {step.tips && (
+            <p className="text-center text-neutral-400 text-sm max-w-xl mx-auto">
+              💡 Tip: {step.tips}
+            </p>
+          )}
         </div>
       </div>
 

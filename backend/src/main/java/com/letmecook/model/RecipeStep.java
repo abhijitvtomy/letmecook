@@ -14,6 +14,8 @@ public class RecipeStep {
     @JsonProperty("duration_minutes")
     private Integer durationMinutes;
 
+    private String duration;
+
     @JsonProperty("wait_time_minutes")
     private Integer waitTimeMinutes;
 
@@ -48,6 +50,9 @@ public class RecipeStep {
 
     public Integer getDurationMinutes() { return durationMinutes; }
     public void setDurationMinutes(Integer durationMinutes) { this.durationMinutes = durationMinutes; }
+
+    public String getDuration() { return duration; }
+    public void setDuration(String duration) { this.duration = duration; }
 
     public Integer getWaitTimeMinutes() { return waitTimeMinutes; }
     public void setWaitTimeMinutes(Integer waitTimeMinutes) { this.waitTimeMinutes = waitTimeMinutes; }

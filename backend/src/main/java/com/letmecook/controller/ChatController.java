@@ -24,8 +24,12 @@ public class ChatController {
     public static class ConversationState {
         public List<ChatMessage> history = new ArrayList<>();
         public String currentRecipeId = null;
+        public String currentDishName = null;
         public Integer currentStep = null;
     }
+
+    private static final int MAX_HISTORY_MESSAGES = 8;
+    private static final int MAX_HISTORY_ASSISTANT_CHARS = 1200;
 
     private final Map<String, ConversationState> conversations = new ConcurrentHashMap<>();
 
@@ -69,8 +73,14 @@ public class ChatController {
     );
 
     private static final List<String> FOLLOW_UP_INDICATORS = List.of(
-            "substitute", "instead of", "heat", "temperature", "next step", "step", "minutes",
-            "leftover", "store", "freeze", "salt", "spicy", "reheat", "cook for"
+            "substitute", "instead of", "instead", "alternative", "replace", "without", "skip",
+            "heat", "temperature", "flame", "next step", "step", "minutes", "how long", "how much",
+            "leftover", "store", "freeze", "salt", "spicy", "sweet", "reheat", "cook for",
+            "cooker", "pressure cooker", "instant pot", "air fryer", "oven", "microwave",
+            "pan", "pot", "skillet", "wok", "grill", "blender", "mixer", "kettle",
+            "what if", "wt if", "how about", "can i", "could i", "should i", "do i", "is it",
+            "double", "half", "scale", "servings", "thick", "thin", "water", "oil", "butter",
+            "burnt", "raw", "crispy", "soft", "tip", "why", "explain", "technique"
     );
 
     private static final Set<String> GREETING_WORDS = Set.of(
@@ -165,27 +175,35 @@ public class ChatController {
             }
         }
 
-        // Check if follow up
+        // Check if follow up (for either DB recipe or previously generated AI dish)
+        boolean hasActiveDish = state.currentRecipeId != null || state.currentDishName != null;
+        boolean explicitNewRecipeRequest = msgLower.contains("recipe for ") || msgLower.contains("how to make ")
+                || msgLower.contains("how do i make ") || msgLower.contains("how can i make ");
+        boolean mentionsActiveDish = state.currentDishName != null && msgLower.contains(state.currentDishName.toLowerCase());
+
         boolean isFollowUp = false;
-        if (state.currentRecipeId != null) {
-            Optional<Recipe> currRecOpt = recipeService.getRecipe(state.currentRecipeId);
-            if (currRecOpt.isPresent()) {
-                Recipe currRec = currRecOpt.get();
-                String currName = currRec.getName().toLowerCase();
-                if (msgLower.contains(currName) || (currRec.getAliases() != null && currRec.getAliases().stream().anyMatch(a -> msgLower.contains(a.toLowerCase())))) {
-                    isFollowUp = true;
-                } else {
-                    isFollowUp = FOLLOW_UP_INDICATORS.stream().anyMatch(msgLower::contains);
+        if (hasActiveDish && (!explicitNewRecipeRequest || mentionsActiveDish)) {
+            isFollowUp = mentionsActiveDish || FOLLOW_UP_INDICATORS.stream().anyMatch(msgLower::contains);
+            if (!isFollowUp && state.currentRecipeId != null) {
+                Optional<Recipe> currRecOpt = recipeService.getRecipe(state.currentRecipeId);
+                if (currRecOpt.isPresent()) {
+                    Recipe currRec = currRecOpt.get();
+                    String currName = currRec.getName().toLowerCase();
+                    if (msgLower.contains(currName) || (currRec.getAliases() != null && currRec.getAliases().stream().anyMatch(a -> msgLower.contains(a.toLowerCase())))) {
+                        isFollowUp = true;
+                    }
                 }
             }
         }
 
         if (matchedId != null) {
             state.currentRecipeId = matchedId;
+            state.currentDishName = null;
             state.currentStep = 1;
         } else if (!isFollowUp) {
             // User switched to a new topic
             state.currentRecipeId = null;
+            state.currentDishName = null;
             state.currentStep = null;
         }
 
@@ -196,8 +214,11 @@ public class ChatController {
             Optional<Recipe> recOpt = recipeService.getRecipe(state.currentRecipeId);
             if (recOpt.isPresent()) {
                 activeRecipe = recOpt.get();
+                state.currentDishName = activeRecipe.getName();
                 recipeContext = recipeService.buildRagContext(activeRecipe, state.currentStep);
             }
+        } else if (isFollowUp && state.currentDishName != null && !state.currentDishName.isBlank()) {
+            recipeContext = "Active Dish Topic: " + state.currentDishName;
         }
 
         String responseText = geminiService.chat(
@@ -207,23 +228,39 @@ public class ChatController {
                 SYSTEM_PROMPT
         );
 
-        // Update History
-        state.history.add(new ChatMessage("user", userMessage));
-        state.history.add(new ChatMessage("assistant", responseText));
-        if (state.history.size() > 20) {
-            state.history = new ArrayList<>(state.history.subList(state.history.size() - 20, state.history.size()));
-        }
-
-        // Image enrichment (skip on pure greetings or AI error notices)
-        String dishImageUrl = null;
         String normalizedPrompt = msgLower.replaceAll("[^a-zA-Z0-9\\s]", "").trim();
         boolean isGreeting = GREETING_WORDS.contains(normalizedPrompt);
-        boolean hasAiError = responseText.startsWith("⚠️ **Could not connect") || responseText.startsWith("⚠️ **Gemini");
+        boolean hasAiError = responseText.startsWith("⚠️");
+
+        // Update History only on valid replies so errors never poison subsequent turns
+        if (!hasAiError) {
+            state.history.add(new ChatMessage("user", userMessage));
+            String trimmedAssistant = responseText.length() > MAX_HISTORY_ASSISTANT_CHARS
+                    ? responseText.substring(0, MAX_HISTORY_ASSISTANT_CHARS) + "\n...(truncated)"
+                    : responseText;
+            state.history.add(new ChatMessage("assistant", trimmedAssistant));
+            if (state.history.size() > MAX_HISTORY_MESSAGES) {
+                state.history = new ArrayList<>(state.history.subList(state.history.size() - MAX_HISTORY_MESSAGES, state.history.size()));
+            }
+        }
+
+        // Image enrichment & structured RecipeCard generation (for Cook With Me on all recipes)
+        String dishImageUrl = null;
+        String dishTitle = state.currentDishName;
 
         if (!isGreeting && !hasAiError && (activeRecipe != null || normalizedPrompt.length() >= 3)) {
-            ImageService.ImageResult imageResult = imageService.fetchDishImage(userMessage, activeRecipe != null ? activeRecipe.getName() : null);
-            String dishTitle = imageResult.title();
+            String imageQueryHint = activeRecipe != null ? activeRecipe.getName() : (isFollowUp ? state.currentDishName : null);
+            ImageService.ImageResult imageResult = imageService.fetchDishImage(userMessage, imageQueryHint);
+            dishTitle = imageResult.title();
             dishImageUrl = imageResult.imageUrl();
+
+            if (activeRecipe == null) {
+                Optional<Recipe> parsedOpt = recipeService.parseGeneratedRecipe(responseText, dishTitle, dishImageUrl);
+                if (parsedOpt.isPresent()) {
+                    activeRecipe = parsedOpt.get();
+                    state.currentDishName = activeRecipe.getName();
+                }
+            }
 
             if (dishImageUrl != null && !responseText.contains("![")) {
                 responseText += "\n\n---\n\n### 🍽️ " + dishTitle + " — Finished Presentation\n\n![" + dishTitle + "](" + dishImageUrl + ")\n";
